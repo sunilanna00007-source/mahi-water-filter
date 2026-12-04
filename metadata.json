@@ -1,0 +1,6 @@
+{
+  "name": "Mahi Water Filter",
+  "description": "Complete water jar delivery business management app for Mahi Water Filter with owner dashboard, customer cards, delivery boy tracking, automated WhatsApp messages with original UPI QR code, billing, and customer portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

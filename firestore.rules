@@ -1,0 +1,843 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasVerifiedEmail(targetEmail) {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == targetEmail.lower();
+    }
+
+    function hasVerifiedPhone(targetPhone) {
+      return isSignedIn() &&
+        'phone_number' in request.auth.token &&
+        request.auth.token.phone_number is string &&
+        targetPhone is string &&
+        targetPhone.size() >= 10 && (
+          request.auth.token.phone_number == targetPhone ||
+          request.auth.token.phone_number == ('+91' + targetPhone) ||
+          request.auth.token.phone_number == ('+' + targetPhone)
+        );
+    }
+
+    function isBootstrappedAdmin() {
+      return hasVerifiedEmail('sunil.anna00007@gmail.com') ||
+        hasVerifiedPhone('+919860982535');
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isBusinessOwner(businessId) {
+      return isSignedIn() && (
+        isAdmin() ||
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid
+      );
+    }
+
+    function isStaffMember(businessId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/businesses/$(businessId)/staff_access/$(request.auth.uid));
+    }
+
+    function hasStaffPermission(businessId, permKey) {
+      return isStaffMember(businessId) && (
+        (!('permissions' in get(/databases/$(database)/documents/businesses/$(businessId)/staff_access/$(request.auth.uid)).data) &&
+         permKey in ['canDeliveryEntry', 'canPaymentEntry', 'canViewCustomerBalance', 'canViewPendingBills', 'canWhatsappMessaging', 'canVoiceCommands']) ||
+        ('permissions' in get(/databases/$(database)/documents/businesses/$(businessId)/staff_access/$(request.auth.uid)).data &&
+         permKey in get(/databases/$(database)/documents/businesses/$(businessId)/staff_access/$(request.auth.uid)).data.permissions &&
+         get(/databases/$(database)/documents/businesses/$(businessId)/staff_access/$(request.auth.uid)).data.permissions[permKey] == true)
+      );
+    }
+
+    function isTimestampValid(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- ADMINS ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- USER PROFILES ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['OWNER', 'DELIVERY_BOY', 'CUSTOMER'] &&
+        data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 128 &&
+        isOptString(data, 'linkedCustomerId', 128) &&
+        isOptString(data, 'linkedStaffId', 128) &&
+        data.preferredLanguage in ['EN', 'HI', 'MR', 'GU'] &&
+        isTimestampValid(data.createdAt) &&
+        isTimestampValid(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'businessId', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'businessId', 'linkedCustomerId', 'linkedStaffId', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidUserProfile(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'businessId', 'linkedCustomerId', 'linkedStaffId', 'preferredLanguage', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- BUSINESSES ---
+    function isValidBusiness(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120 &&
+        isOptString(data, 'tagline', 200) &&
+        isOptString(data, 'address', 400) &&
+        data.supportPhone is string && data.supportPhone.size() <= 30 &&
+        isOptString(data, 'whatsappNumber', 30) &&
+        data.upiId is string && data.upiId.size() <= 120 &&
+        isOptString(data, 'upiQrBase64', 900000) &&
+        isOptString(data, 'upiQrMimeType', 60) &&
+        isOptString(data, 'upiQrStoragePath', 500) &&
+        isOptString(data, 'upiQrStorageUrl', 1500) &&
+        isOptString(data, 'businessLogoBase64', 450000) &&
+        isOptString(data, 'businessLogoMimeType', 60) &&
+        isOptString(data, 'businessLogoStoragePath', 500) &&
+        isOptString(data, 'businessLogoUrl', 1500) &&
+        isOptString(data, 'cloudFunctionsRegion', 60) &&
+        data.defaultJarPrice is number && data.defaultJarPrice >= 0 && data.defaultJarPrice <= 10000 &&
+        (!('deliveryCharge' in data) || (data.deliveryCharge is number && data.deliveryCharge >= 0 && data.deliveryCharge <= 5000)) &&
+        (!('plantPickupPrice' in data) || (data.plantPickupPrice is number && data.plantPickupPrice >= 0 && data.plantPickupPrice <= 10000)) &&
+        (!('homeDeliveryWaterCharge' in data) || (data.homeDeliveryWaterCharge is number && data.homeDeliveryWaterCharge >= 0 && data.homeDeliveryWaterCharge <= 10000)) &&
+        (!('homeDeliveryFee' in data) || (data.homeDeliveryFee is number && data.homeDeliveryFee >= 0 && data.homeDeliveryFee <= 5000)) &&
+        isOptString(data, 'workingDays', 120) &&
+        isOptString(data, 'deliveryTimings', 120) &&
+        isOptString(data, 'invoiceFooter', 300) &&
+        data.totalJarsOwned is int && data.totalJarsOwned >= 0 &&
+        data.fullJarsAvailable is int && data.fullJarsAvailable >= 0 &&
+        data.emptyJarsAvailable is int && data.emptyJarsAvailable >= 0 &&
+        data.damagedJars is int && data.damagedJars >= 0 &&
+        data.lostJars is int && data.lostJars >= 0 &&
+        (!('whatsappApiEnabled' in data) || data.whatsappApiEnabled is bool) &&
+        isOptString(data, 'whatsappPhoneNumberId', 80) &&
+        isOptString(data, 'whatsappTemplateDaily', 2000) &&
+        isOptString(data, 'defaultLanguage', 10) &&
+        data.publicStorefront is bool &&
+        (!('customerLoginEnabled' in data) || data.customerLoginEnabled is bool) &&
+        (!('staffLoginEnabled' in data) || data.staffLoginEnabled is bool) &&
+        (!('voiceCommandsEnabled' in data) || data.voiceCommandsEnabled is bool) &&
+        (!('onlineBookingEnabled' in data) || data.onlineBookingEnabled is bool) &&
+        isOptString(data, 'latestApkVersion', 40) &&
+        (!('latestApkCode' in data) || (data.latestApkCode is int && data.latestApkCode >= 1)) &&
+        isOptString(data, 'latestApkUrl', 1000) &&
+        isOptString(data, 'latestApkFileName', 200) &&
+        isOptString(data, 'latestApkNotes', 1000) &&
+        isOptString(data, 'latestApkReleaseDate', 40) &&
+        (!('latestApkPublished' in data) || data.latestApkPublished is bool) &&
+        isTimestampValid(data.createdAt) &&
+        isTimestampValid(data.updatedAt);
+    }
+
+    match /businesses/{businessId} {
+      allow get: if isSignedIn() && isValidId(businessId) && (
+        isAdmin() ||
+        resource == null ||
+        existing().ownerUid == request.auth.uid ||
+        isStaffMember(businessId) ||
+        existing().publicStorefront == true
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerUid == request.auth.uid ||
+        isAdmin() ||
+        existing().publicStorefront == true
+      );
+      allow create: if isSignedIn() &&
+        isValidId(businessId) &&
+        (incoming().ownerUid == request.auth.uid || isAdmin()) &&
+        isValidBusiness(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(businessId) &&
+        (existing().ownerUid == request.auth.uid || isAdmin() || isStaffMember(businessId)) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        isValidBusiness(incoming()) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          (isStaffMember(businessId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullJarsAvailable', 'emptyJarsAvailable', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(businessId) && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      // --- STAFF ACCESS INDEX (Zero-lookup role & permission marker keyed by staff UID) ---
+      match /staff_access/{staffUid} {
+        allow get: if isSignedIn() && isValidId(staffUid) && (request.auth.uid == staffUid || isBusinessOwner(businessId));
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin() || existing().staffUid == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(staffUid) && (
+          isBusinessOwner(businessId) ||
+          (request.auth.uid == staffUid &&
+           incoming().staffUid == request.auth.uid &&
+           incoming().staffId is string &&
+           isValidId(incoming().staffId) &&
+           get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data.active == true &&
+           incoming().ownerUid == get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data.ownerUid &&
+           (
+             ('email' in get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data &&
+              hasVerifiedEmail(get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data.email)) ||
+             ('mobileE164' in get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data &&
+              hasVerifiedPhone(get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data.mobileE164)) ||
+             ('mobile' in get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data &&
+              hasVerifiedPhone(get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(incoming().staffId)).data.mobile))
+           ))
+        );
+        allow update, delete: if isSignedIn() && isValidId(staffUid) && isBusinessOwner(businessId);
+      }
+
+      // --- BRANCHES ---
+      function isValidBranch(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+          isOptString(data, 'address', 300) &&
+          isOptString(data, 'phone', 30) &&
+          isOptString(data, 'area', 120) &&
+          data.active is bool &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /branches/{branchId} {
+        allow get: if isSignedIn() && isValidId(branchId) && (isBusinessOwner(businessId) || isStaffMember(businessId));
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && isValidId(branchId) && isBusinessOwner(businessId) && isValidBranch(incoming());
+        allow update: if isSignedIn() && isValidId(branchId) && isBusinessOwner(businessId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidBranch(incoming());
+        allow delete: if isSignedIn() && isValidId(branchId) && isBusinessOwner(businessId);
+      }
+
+      // --- STAFF (DELIVERY BOYS) ---
+      function isValidStaff(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          isOptString(data, 'staffUid', 128) &&
+          isOptString(data, 'staffUsername', 80) &&
+          data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+          data.mobile is string && data.mobile.size() <= 30 &&
+          isOptString(data, 'mobileE164', 30) &&
+          isOptString(data, 'email', 200) &&
+          isOptString(data, 'vehicleNumber', 50) &&
+          isOptString(data, 'assignedArea', 150) &&
+          data.active is bool &&
+          (!('permissions' in data) || data.permissions is map) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      function matchesStaffIdentity(data) {
+        return ('staffUid' in data && data.staffUid == request.auth.uid) ||
+          ('email' in data && data.email is string && hasVerifiedEmail(data.email)) ||
+          ('mobileE164' in data && data.mobileE164 is string && hasVerifiedPhone(data.mobileE164)) ||
+          ('mobile' in data && data.mobile is string && hasVerifiedPhone(data.mobile));
+      }
+
+      match /staff/{staffId} {
+        allow get: if isSignedIn() && isValidId(staffId) && (
+          isBusinessOwner(businessId) ||
+          matchesStaffIdentity(existing())
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          matchesStaffIdentity(existing())
+        );
+        allow create: if isSignedIn() && isValidId(staffId) && isBusinessOwner(businessId) && isValidStaff(incoming());
+        allow update: if isSignedIn() && isValidId(staffId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidStaff(incoming()) && (
+            isBusinessOwner(businessId) ||
+            (existing().active == true &&
+             (
+               ('email' in existing() && existing().email is string && hasVerifiedEmail(existing().email)) ||
+               ('mobileE164' in existing() && existing().mobileE164 is string && hasVerifiedPhone(existing().mobileE164)) ||
+               ('mobile' in existing() && existing().mobile is string && hasVerifiedPhone(existing().mobile))
+             ) &&
+             incoming().staffUid == request.auth.uid &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['staffUid', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isValidId(staffId) && isBusinessOwner(businessId);
+      }
+
+      // --- CUSTOMERS ---
+      function isValidCustomer(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.customerCode is string && data.customerCode.size() >= 1 && data.customerCode.size() <= 40 &&
+          data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+          data.mobile is string && data.mobile.size() >= 5 && data.mobile.size() <= 30 &&
+          isOptString(data, 'mobileE164', 30) &&
+          data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
+          data.address is string && data.address.size() <= 400 &&
+          data.area is string && data.area.size() <= 120 &&
+          isOptString(data, 'mapLocationUrl', 400) &&
+          data.category in ['HOME', 'SHOP', 'OFFICE', 'HOTEL', 'EVENT'] &&
+          data.deliverySchedule in ['DAILY', 'ALTERNATE', 'MWF', 'TTS', 'ON_DEMAND'] &&
+          data.pricePerJar is number && data.pricePerJar >= 0 && data.pricePerJar <= 10000 &&
+          data.openingBalance is number &&
+          data.currentBalance is number &&
+          data.pendingEmptyJars is int && data.pendingEmptyJars >= 0 &&
+          isOptString(data, 'assignedDeliveryBoyId', 128) &&
+          isOptString(data, 'assignedDeliveryBoyName', 120) &&
+          (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 10 && (data.staffUids.size() == 0 || data.staffUids[0] is string))) &&
+          isOptString(data, 'customerUid', 128) &&
+          isOptString(data, 'customerEmail', 200) &&
+          isOptString(data, 'notes', 500) &&
+          data.status in ['ACTIVE', 'INACTIVE'] &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      function matchesCustomerIdentity(data) {
+        return ('customerUid' in data && data.customerUid == request.auth.uid) ||
+          ('customerEmail' in data && data.customerEmail is string && hasVerifiedEmail(data.customerEmail)) ||
+          ('mobileE164' in data && data.mobileE164 is string && hasVerifiedPhone(data.mobileE164)) ||
+          ('mobile' in data && data.mobile is string && hasVerifiedPhone(data.mobile));
+      }
+
+      match /customers/{customerId} {
+        allow get: if isSignedIn() && isValidId(customerId) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('staffUids' in existing() && request.auth.uid in existing().staffUids) ||
+          matchesCustomerIdentity(existing())
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('staffUids' in existing() && request.auth.uid in existing().staffUids) ||
+          matchesCustomerIdentity(existing())
+        );
+        allow create: if isSignedIn() && isValidId(customerId) && isValidCustomer(incoming()) && (
+          isBusinessOwner(businessId) ||
+          hasStaffPermission(businessId, 'canAddCustomer') ||
+          (incoming().customerUid == request.auth.uid &&
+           incoming().ownerUid == get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid &&
+           incoming().openingBalance == 0 &&
+           incoming().currentBalance == 0 &&
+           incoming().pendingEmptyJars == 0)
+        );
+        allow update: if isSignedIn() && isValidId(customerId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidCustomer(incoming()) && (
+            isBusinessOwner(businessId) ||
+            hasStaffPermission(businessId, 'canEditCustomer') ||
+            (('staffUids' in existing() && request.auth.uid in existing().staffUids) &&
+             hasStaffPermission(businessId, 'canDeliveryEntry') &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'pendingEmptyJars', 'updatedAt'])) ||
+            ('customerUid' in existing() && existing().customerUid == request.auth.uid &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'mobileE164', 'whatsappNumber', 'address', 'area', 'mapLocationUrl', 'notes', 'updatedAt'])) ||
+            (existing().status == 'ACTIVE' &&
+             (
+               ('customerEmail' in existing() && existing().customerEmail is string && hasVerifiedEmail(existing().customerEmail)) ||
+               ('mobileE164' in existing() && existing().mobileE164 is string && hasVerifiedPhone(existing().mobileE164)) ||
+               ('mobile' in existing() && existing().mobile is string && hasVerifiedPhone(existing().mobile))
+             ) &&
+             incoming().customerUid == request.auth.uid &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['customerUid', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isValidId(customerId) && (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canDeleteCustomer'));
+      }
+
+      // --- DELIVERIES ---
+      function isValidDelivery(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+          isOptString(data, 'customerUid', 128) &&
+          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
+          isOptString(data, 'customerMobile', 30) &&
+          isOptString(data, 'area', 120) &&
+          data.dateKey is string && data.dateKey.size() == 10 &&
+          (!('deliveryType' in data) || data.deliveryType in ['HOME_DELIVERY', 'PLANT_PICKUP']) &&
+          isOptString(data, 'deliveryTimeSlot', 40) &&
+          (!('deliveryChargeApplied' in data) || (data.deliveryChargeApplied is number && data.deliveryChargeApplied >= 0 && data.deliveryChargeApplied <= 5000)) &&
+          data.fullJarsDelivered is int && data.fullJarsDelivered >= 0 && data.fullJarsDelivered <= 1000 &&
+          data.emptyJarsReturned is int && data.emptyJarsReturned >= 0 && data.emptyJarsReturned <= 1000 &&
+          data.pendingEmptyJarsAfter is int && data.pendingEmptyJarsAfter >= 0 &&
+          data.pricePerJar is number && data.pricePerJar >= 0 &&
+          data.totalAmount is number && data.totalAmount >= 0 &&
+          data.cashCollected is number && data.cashCollected >= 0 &&
+          data.onlineCollected is number && data.onlineCollected >= 0 &&
+          data.paymentStatus in ['PAID', 'PARTIAL', 'CREDIT'] &&
+          data.deliveryStatus in ['PENDING', 'COMPLETED', 'SKIPPED'] &&
+          isOptString(data, 'deliveryBoyId', 128) &&
+          isOptString(data, 'deliveryBoyName', 120) &&
+          (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 10 && (data.staffUids.size() == 0 || data.staffUids[0] is string))) &&
+          data.whatsappSent is bool &&
+          isOptString(data, 'notes', 500) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /deliveries/{deliveryId} {
+        allow get: if isSignedIn() && isValidId(deliveryId) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('staffUids' in existing() && request.auth.uid in existing().staffUids) ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('staffUids' in existing() && request.auth.uid in existing().staffUids) ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow create: if isSignedIn() && isValidId(deliveryId) && isValidDelivery(incoming()) && (
+          isBusinessOwner(businessId) ||
+          (hasStaffPermission(businessId, 'canDeliveryEntry') && 'staffUids' in incoming() && request.auth.uid in incoming().staffUids)
+        );
+        allow update: if isSignedIn() && isValidId(deliveryId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidDelivery(incoming()) && (
+            isBusinessOwner(businessId) ||
+            (hasStaffPermission(businessId, 'canDeliveryEntry') && 'staffUids' in existing() && request.auth.uid in existing().staffUids &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['fullJarsDelivered', 'emptyJarsReturned', 'pendingEmptyJarsAfter', 'totalAmount', 'cashCollected', 'onlineCollected', 'paymentStatus', 'deliveryStatus', 'whatsappSent', 'notes', 'deliveryType', 'deliveryTimeSlot', 'deliveryChargeApplied', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isValidId(deliveryId) && isBusinessOwner(businessId);
+      }
+
+      // --- PAYMENTS ---
+      function isValidPayment(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+          isOptString(data, 'customerUid', 128) &&
+          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
+          data.dateKey is string && data.dateKey.size() == 10 &&
+          data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+          data.method in ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'] &&
+          data.paymentType in ['REGULAR', 'PARTIAL', 'ADVANCE'] &&
+          data.status in ['CONFIRMED', 'PENDING_VERIFICATION', 'REJECTED'] &&
+          isOptString(data, 'referenceId', 120) &&
+          data.recordedByUid is string && data.recordedByUid.size() <= 128 &&
+          isOptString(data, 'recordedByName', 120) &&
+          data.whatsappSent is bool &&
+          isOptString(data, 'notes', 500) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isSignedIn() && isValidId(paymentId) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          existing().recordedByUid == request.auth.uid ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          existing().recordedByUid == request.auth.uid ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow create: if isSignedIn() && isValidId(paymentId) && isValidPayment(incoming()) && (
+          isBusinessOwner(businessId) ||
+          (hasStaffPermission(businessId, 'canPaymentEntry') && incoming().recordedByUid == request.auth.uid) ||
+          ('customerUid' in incoming() && incoming().customerUid == request.auth.uid && incoming().recordedByUid == request.auth.uid && incoming().status == 'PENDING_VERIFICATION')
+        );
+        allow update: if isSignedIn() && isValidId(paymentId) && isBusinessOwner(businessId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidPayment(incoming());
+        allow delete: if isSignedIn() && isValidId(paymentId) && isBusinessOwner(businessId);
+      }
+
+      // --- BILLS ---
+      function isValidBill(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+          isOptString(data, 'customerUid', 128) &&
+          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
+          data.billNumber is string && data.billNumber.size() >= 1 && data.billNumber.size() <= 60 &&
+          data.billingCycle in ['DAILY', 'WEEKLY', 'MONTHLY', 'CUSTOM'] &&
+          data.startDate is string && data.startDate.size() == 10 &&
+          data.endDate is string && data.endDate.size() == 10 &&
+          data.totalJars is int && data.totalJars >= 0 &&
+          data.totalAmount is number && data.totalAmount >= 0 &&
+          data.previousBalance is number &&
+          data.paymentsReceived is number && data.paymentsReceived >= 0 &&
+          data.closingBalance is number &&
+          data.status in ['UNPAID', 'PARTIAL', 'PAID'] &&
+          isOptString(data, 'pdfStoragePath', 500) &&
+          isOptString(data, 'pdfDownloadUrl', 1500) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /bills/{billId} {
+        allow get: if isSignedIn() && isValidId(billId) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          hasStaffPermission(businessId, 'canViewPendingBills') ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          hasStaffPermission(businessId, 'canViewPendingBills') ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow create: if isSignedIn() && isValidId(billId) && isBusinessOwner(businessId) && isValidBill(incoming());
+        allow update: if isSignedIn() && isValidId(billId) && isBusinessOwner(businessId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidBill(incoming());
+        allow delete: if isSignedIn() && isValidId(billId) && isBusinessOwner(businessId);
+      }
+
+      // --- BOOKING REQUESTS ---
+      function isValidBooking(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.bookingNumber is string && data.bookingNumber.size() >= 3 && data.bookingNumber.size() <= 60 &&
+          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
+          data.mobile is string && data.mobile.size() >= 5 && data.mobile.size() <= 30 &&
+          isOptString(data, 'whatsappNumber', 30) &&
+          data.address is string && data.address.size() <= 400 &&
+          isOptString(data, 'area', 120) &&
+          isOptString(data, 'landmark', 160) &&
+          data.requiredJars is int && data.requiredJars >= 1 && data.requiredJars <= 500 &&
+          data.deliveryType in ['HOME_DELIVERY', 'PLANT_PICKUP'] &&
+          isOptString(data, 'preferredTime', 60) &&
+          isOptString(data, 'instructions', 500) &&
+          data.status in ['PENDING', 'APPROVED', 'REJECTED', 'CONVERTED'] &&
+          isOptString(data, 'createdDateKey', 20) &&
+          (!('syncedToCloud' in data) || data.syncedToCloud is bool) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /bookings/{bookingId} {
+        allow get: if isSignedIn() && isValidId(bookingId) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          hasStaffPermission(businessId, 'canCustomerBooking')
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          hasStaffPermission(businessId, 'canCustomerBooking')
+        );
+        allow create: if isSignedIn() && isValidId(bookingId) && isValidBooking(incoming()) && (
+          isBusinessOwner(businessId) ||
+          incoming().status == 'PENDING'
+        );
+        allow update: if isSignedIn() && isValidId(bookingId) && (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canCustomerBooking')) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidBooking(incoming());
+        allow delete: if isSignedIn() && isValidId(bookingId) && isBusinessOwner(businessId);
+      }
+
+      // --- EXPENSES (STRICTLY OWNER/ADMIN OR PERMITTED STAFF) ---
+      function isValidExpense(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.dateKey is string && data.dateKey.size() == 10 &&
+          data.category in ['ELECTRICITY', 'SALARIES', 'PETROL_DIESEL', 'VEHICLE', 'PLANT_MAINTENANCE', 'FILTER_MEMBRANE', 'RENT', 'OTHER'] &&
+          data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+          data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+          isOptString(data, 'paymentMethod', 40) &&
+          isOptString(data, 'notes', 500) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(expenseId) && (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canExpenses'));
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin() || hasStaffPermission(businessId, 'canExpenses'));
+        allow create: if isSignedIn() && isValidId(expenseId) && (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canExpenses')) && isValidExpense(incoming());
+        allow update: if isSignedIn() && isValidId(expenseId) && isBusinessOwner(businessId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidExpense(incoming());
+        allow delete: if isSignedIn() && isValidId(expenseId) && isBusinessOwner(businessId);
+      }
+
+      // --- WHATSAPP LOGS ---
+      function isValidWhatsAppLog(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.customerId is string && data.customerId.size() <= 128 &&
+          data.customerName is string && data.customerName.size() <= 140 &&
+          data.phone is string && data.phone.size() <= 30 &&
+          data.messageType is string && data.messageType.size() <= 60 &&
+          data.messageBody is string && data.messageBody.size() <= 4000 &&
+          data.qrAttached is bool &&
+          data.status in ['SENT', 'FAILED', 'PENDING', 'SCHEDULED'] &&
+          data.dedupeKey is string && data.dedupeKey.size() <= 200 &&
+          isOptString(data, 'errorMessage', 500) &&
+          data.dateKey is string && data.dateKey.size() == 10 &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /whatsapp_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(logId) && (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canWhatsappMessaging'));
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin() || hasStaffPermission(businessId, 'canWhatsappMessaging'));
+        allow create: if isSignedIn() && isValidId(logId) && (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canWhatsappMessaging')) && isValidWhatsAppLog(incoming());
+        allow update: if isSignedIn() && isValidId(logId) && (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canWhatsappMessaging')) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidWhatsAppLog(incoming());
+        allow delete: if isSignedIn() && isValidId(logId) && isBusinessOwner(businessId);
+      }
+
+      // --- CUSTOMER REQUESTS (EXTRA JARS & COMPLAINTS) ---
+      function isValidCustomerRequest(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.customerId is string && data.customerId.size() <= 128 &&
+          data.customerUid is string && data.customerUid.size() <= 128 &&
+          data.customerName is string && data.customerName.size() <= 140 &&
+          data.requestType in ['EXTRA_JARS', 'COMPLAINT'] &&
+          data.requestedJars is int && data.requestedJars >= 0 && data.requestedJars <= 500 &&
+          data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+          data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+          isOptString(data, 'adminReply', 500) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /customer_requests/{requestId} {
+        allow get: if isSignedIn() && isValidId(requestId) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        );
+        allow create: if isSignedIn() && isValidId(requestId) && isValidCustomerRequest(incoming()) && (
+          isBusinessOwner(businessId) ||
+          (incoming().customerUid == request.auth.uid && incoming().status == 'OPEN')
+        );
+        allow update: if isSignedIn() && isValidId(requestId) && isBusinessOwner(businessId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidCustomerRequest(incoming());
+        allow delete: if isSignedIn() && isValidId(requestId) && isBusinessOwner(businessId);
+      }
+
+      // --- NOTIFICATIONS ---
+      function isValidNotification(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          isOptString(data, 'customerId', 128) &&
+          isOptString(data, 'customerUid', 128) &&
+          data.targetAll is bool &&
+          data.type is string && data.type.size() <= 60 &&
+          data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+          data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+          data.read is bool &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(notificationId) && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid) ||
+          existing().targetAll == true
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('customerUid' in existing() && existing().customerUid == request.auth.uid) ||
+          existing().targetAll == true
+        );
+        allow create: if isSignedIn() && isValidId(notificationId) && (isBusinessOwner(businessId) || isStaffMember(businessId)) && isValidNotification(incoming());
+        allow update: if isSignedIn() && isValidId(notificationId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidNotification(incoming()) && (
+            isBusinessOwner(businessId) ||
+            ('customerUid' in existing() && existing().customerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isValidId(notificationId) && isBusinessOwner(businessId);
+      }
+
+      // --- ACTIVITY LOGS ---
+      function isValidActivityLog(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.actorUid is string && data.actorUid == request.auth.uid &&
+          data.actorName is string && data.actorName.size() <= 120 &&
+          data.action is string && data.action.size() <= 100 &&
+          data.details is string && data.details.size() <= 600 &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /activity_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(logId) && isBusinessOwner(businessId);
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && isValidId(logId) && (isBusinessOwner(businessId) || isStaffMember(businessId)) && isValidActivityLog(incoming());
+        allow update, delete: if false;
+      }
+
+      // --- APK RELEASES ---
+      function isValidApkRelease(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.versionName is string && data.versionName.size() >= 1 && data.versionName.size() <= 40 &&
+          data.versionCode is int && data.versionCode >= 1 &&
+          isOptString(data, 'releaseDate', 40) &&
+          isOptString(data, 'downloadUrl', 1000) &&
+          isOptString(data, 'localFileName', 200) &&
+          (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0)) &&
+          isOptString(data, 'updateNotes', 1000) &&
+          data.published is bool &&
+          (!('isBackup' in data) || data.isBackup is bool) &&
+          isOptString(data, 'uploadedByName', 120) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /apk_releases/{releaseId} {
+        allow get: if isSignedIn() && isValidId(releaseId) && (
+          isBusinessOwner(businessId) ||
+          existing().published == true
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          existing().published == true
+        );
+        allow create: if isSignedIn() && isValidId(releaseId) && isBusinessOwner(businessId) && isValidApkRelease(incoming());
+        allow update: if isSignedIn() && isValidId(releaseId) && isBusinessOwner(businessId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidApkRelease(incoming());
+        allow delete: if isSignedIn() && isValidId(releaseId) && isBusinessOwner(businessId);
+      }
+
+      // --- APK DOWNLOAD LOGS ---
+      function isValidApkDownload(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          isOptString(data, 'releaseId', 128) &&
+          data.versionName is string && data.versionName.size() >= 1 && data.versionName.size() <= 40 &&
+          data.versionCode is int && data.versionCode >= 1 &&
+          data.downloadedByUid is string && data.downloadedByUid == request.auth.uid &&
+          isOptString(data, 'downloadedByName', 120) &&
+          isOptString(data, 'role', 40) &&
+          isOptString(data, 'source', 40) &&
+          isOptString(data, 'dateKey', 20) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /apk_downloads/{downloadId} {
+        allow get: if isSignedIn() && isValidId(downloadId) && isBusinessOwner(businessId);
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && isValidId(downloadId) && isValidApkDownload(incoming());
+        allow update, delete: if false;
+      }
+
+      // --- INVENTORY LEDGER ---
+      function isValidInventoryEntry(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.branchId is string && data.branchId.size() <= 128 &&
+          data.dateKey is string && data.dateKey.size() == 10 &&
+          data.eventType in ['INITIAL_STOCK', 'ADJUSTMENT', 'DELIVERY_MOVEMENT', 'REFILL', 'DAMAGED', 'LOST'] &&
+          data.deltaFull is int &&
+          data.deltaEmpty is int &&
+          data.totalJarsOwnedAfter is int && data.totalJarsOwnedAfter >= 0 &&
+          data.fullJarsAfter is int && data.fullJarsAfter >= 0 &&
+          data.emptyJarsAfter is int && data.emptyJarsAfter >= 0 &&
+          data.damagedJarsAfter is int && data.damagedJarsAfter >= 0 &&
+          data.lostJarsAfter is int && data.lostJarsAfter >= 0 &&
+          data.recordedByUid is string && data.recordedByUid == request.auth.uid &&
+          isOptString(data, 'recordedByName', 120) &&
+          isOptString(data, 'notes', 500) &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /inventory/{entryId} {
+        allow get: if isSignedIn() && isValidId(entryId) && (isBusinessOwner(businessId) || isStaffMember(businessId));
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin() || isStaffMember(businessId));
+        allow create: if isSignedIn() && isValidId(entryId) &&
+          (isBusinessOwner(businessId) || hasStaffPermission(businessId, 'canDeliveryEntry')) &&
+          isValidInventoryEntry(incoming());
+        allow update, delete: if isSignedIn() && isValidId(entryId) && isBusinessOwner(businessId);
+      }
+
+      // --- PERMISSIONS MATRIX ---
+      function isValidPermissionPolicy(data) {
+        return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+          data.targetType in ['STAFF', 'ROLE'] &&
+          data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+          isOptString(data, 'staffUid', 128) &&
+          isOptString(data, 'role', 40) &&
+          data.permissions is map &&
+          isTimestampValid(data.createdAt) &&
+          isTimestampValid(data.updatedAt);
+      }
+
+      match /permissions/{permissionId} {
+        allow get: if isSignedIn() && isValidId(permissionId) && (
+          isBusinessOwner(businessId) ||
+          ('staffUid' in existing() && existing().staffUid == request.auth.uid)
+        );
+        allow list: if isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          isAdmin() ||
+          ('staffUid' in existing() && existing().staffUid == request.auth.uid)
+        );
+        allow create: if isSignedIn() && isValidId(permissionId) && isBusinessOwner(businessId) && isValidPermissionPolicy(incoming());
+        allow update: if isSignedIn() && isValidId(permissionId) && isBusinessOwner(businessId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isValidPermissionPolicy(incoming());
+        allow delete: if isSignedIn() && isValidId(permissionId) && isBusinessOwner(businessId);
+      }
+    }
+  }
+}

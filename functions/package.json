@@ -1,0 +1,13 @@
+{
+  "name": "mahi-water-filter-functions",
+  "description": "Firebase Cloud Functions for Mahi Water Filter (Role Verification, WhatsApp Cloud API, Atomic Deliveries, Monthly Bills & Payment Verification)",
+  "version": "1.0.0",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.0.1"
+  }
+}

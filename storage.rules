@@ -1,0 +1,85 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && (
+        ('phone_number' in request.auth.token &&
+         (request.auth.token.phone_number == '+919860982535' ||
+          request.auth.token.phone_number == '9860982535')) ||
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         request.auth.token.email.lower() == 'sunil.anna00007@gmail.com') ||
+        (request.auth.token.role == 'OWNER')
+      );
+    }
+
+    function isResourceOwner() {
+      return isSignedIn() &&
+        resource != null &&
+        resource.metadata != null &&
+        resource.metadata.ownerUid == request.auth.uid;
+    }
+
+    function isIncomingOwner() {
+      return isSignedIn() &&
+        request.resource != null &&
+        request.resource.metadata != null &&
+        request.resource.metadata.ownerUid == request.auth.uid;
+    }
+
+    // Branding assets: Original UPI QR Code image & Business Logo
+    // Public read supports storefront & Customer payment screens across Android/Web.
+    match /businesses/{businessId}/branding/{fileName} {
+      allow read: if isValidId(businessId);
+      allow write: if isSignedIn() && isValidId(businessId) &&
+        (isBootstrappedAdmin() || isIncomingOwner() || isResourceOwner()) &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+      allow delete: if isSignedIn() && isValidId(businessId) && (isBootstrappedAdmin() || isResourceOwner());
+    }
+
+    // Customer PDF Bills: strictly private to Admin/Owner or that exact Customer UID
+    match /businesses/{businessId}/bills/{customerId}/{fileName} {
+      allow read: if isSignedIn() && isValidId(businessId) && isValidId(customerId) && (
+        isBootstrappedAdmin() ||
+        isResourceOwner() ||
+        (resource != null && resource.metadata != null && resource.metadata.customerUid == request.auth.uid)
+      );
+      allow write: if isSignedIn() && isValidId(businessId) && isValidId(customerId) &&
+        (isBootstrappedAdmin() || isIncomingOwner() || isResourceOwner()) &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 15 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+      allow delete: if isSignedIn() && isValidId(businessId) && (isBootstrappedAdmin() || isResourceOwner());
+    }
+
+    // Signed-in APK distribution binaries (if uploaded to Storage by Admin)
+    match /businesses/{businessId}/apk_releases/{fileName} {
+      allow read: if isSignedIn() && isValidId(businessId);
+      allow write: if isSignedIn() && isValidId(businessId) &&
+        (isBootstrappedAdmin() || isIncomingOwner() || isResourceOwner()) &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 150 * 1024 * 1024;
+      allow delete: if isSignedIn() && isValidId(businessId) && (isBootstrappedAdmin() || isResourceOwner());
+    }
+  }
+}

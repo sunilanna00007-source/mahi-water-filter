@@ -1,0 +1,501 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in user profile and workspace pointer",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "DELIVERY_BOY", "CUSTOMER"] },
+        "businessId": { "type": "string" },
+        "linkedCustomerId": { "type": "string" },
+        "linkedStaffId": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["EN", "HI", "MR", "GU"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "role", "businessId", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Mahi Water Filter business settings, inventory totals, and original UPI QR image",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "businessName": { "type": "string" },
+        "tagline": { "type": "string" },
+        "address": { "type": "string" },
+        "supportPhone": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "upiId": { "type": "string" },
+        "upiQrBase64": { "type": "string" },
+        "upiQrMimeType": { "type": "string" },
+        "upiQrStoragePath": { "type": "string" },
+        "upiQrStorageUrl": { "type": "string" },
+        "businessLogoBase64": { "type": "string" },
+        "businessLogoMimeType": { "type": "string" },
+        "businessLogoStoragePath": { "type": "string" },
+        "businessLogoUrl": { "type": "string" },
+        "cloudFunctionsRegion": { "type": "string" },
+        "defaultJarPrice": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "plantPickupPrice": { "type": "number" },
+        "homeDeliveryWaterCharge": { "type": "number" },
+        "homeDeliveryFee": { "type": "number" },
+        "workingDays": { "type": "string" },
+        "deliveryTimings": { "type": "string" },
+        "invoiceFooter": { "type": "string" },
+        "totalJarsOwned": { "type": "integer" },
+        "fullJarsAvailable": { "type": "integer" },
+        "emptyJarsAvailable": { "type": "integer" },
+        "damagedJars": { "type": "integer" },
+        "lostJars": { "type": "integer" },
+        "whatsappApiEnabled": { "type": "boolean" },
+        "whatsappPhoneNumberId": { "type": "string" },
+        "whatsappTemplateDaily": { "type": "string" },
+        "defaultLanguage": { "type": "string" },
+        "publicStorefront": { "type": "boolean" },
+        "customerLoginEnabled": { "type": "boolean" },
+        "staffLoginEnabled": { "type": "boolean" },
+        "voiceCommandsEnabled": { "type": "boolean" },
+        "onlineBookingEnabled": { "type": "boolean" },
+        "latestApkVersion": { "type": "string" },
+        "latestApkCode": { "type": "integer" },
+        "latestApkUrl": { "type": "string" },
+        "latestApkFileName": { "type": "string" },
+        "latestApkNotes": { "type": "string" },
+        "latestApkReleaseDate": { "type": "string" },
+        "latestApkPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "businessName", "supportPhone", "upiId", "defaultJarPrice", "totalJarsOwned", "fullJarsAvailable", "emptyJarsAvailable", "damagedJars", "lostJars", "publicStorefront", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Business branch for multi-branch operations",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "area": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "active", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Delivery boy staff profile",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "staffUid": { "type": "string" },
+        "name": { "type": "string" },
+        "mobile": { "type": "string" },
+        "email": { "type": "string" },
+        "vehicleNumber": { "type": "string" },
+        "assignedArea": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "name", "mobile", "active", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Water delivery customer record with running balance and pending jars",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "customerCode": { "type": "string" },
+        "name": { "type": "string" },
+        "mobile": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "address": { "type": "string" },
+        "area": { "type": "string" },
+        "mapLocationUrl": { "type": "string" },
+        "category": { "type": "string", "enum": ["HOME", "SHOP", "OFFICE", "HOTEL", "EVENT"] },
+        "deliverySchedule": { "type": "string", "enum": ["DAILY", "ALTERNATE", "MWF", "TTS", "ON_DEMAND"] },
+        "pricePerJar": { "type": "number" },
+        "openingBalance": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "pendingEmptyJars": { "type": "integer" },
+        "assignedDeliveryBoyId": { "type": "string" },
+        "assignedDeliveryBoyName": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "customerUid": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "customerCode", "name", "mobile", "whatsappNumber", "address", "area", "category", "deliverySchedule", "pricePerJar", "openingBalance", "currentBalance", "pendingEmptyJars", "status", "createdAt", "updatedAt"]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Daily water jar delivery and empty jar return log",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerMobile": { "type": "string" },
+        "area": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "fullJarsDelivered": { "type": "integer" },
+        "emptyJarsReturned": { "type": "integer" },
+        "pendingEmptyJarsAfter": { "type": "integer" },
+        "pricePerJar": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "cashCollected": { "type": "number" },
+        "onlineCollected": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PARTIAL", "CREDIT"] },
+        "deliveryStatus": { "type": "string", "enum": ["PENDING", "COMPLETED", "SKIPPED"] },
+        "deliveryBoyId": { "type": "string" },
+        "deliveryBoyName": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "whatsappSent": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "customerId", "customerName", "dateKey", "fullJarsDelivered", "emptyJarsReturned", "pendingEmptyJarsAfter", "pricePerJar", "totalAmount", "cashCollected", "onlineCollected", "paymentStatus", "deliveryStatus", "whatsappSent", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Customer payment record supporting admin verification",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "OTHER"] },
+        "paymentType": { "type": "string", "enum": ["REGULAR", "PARTIAL", "ADVANCE"] },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PENDING_VERIFICATION", "REJECTED"] },
+        "referenceId": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "whatsappSent": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "customerId", "customerName", "dateKey", "amount", "method", "paymentType", "status", "recordedByUid", "whatsappSent", "createdAt", "updatedAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Generated customer invoice for daily, weekly, monthly, or custom period",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "billNumber": { "type": "string" },
+        "billingCycle": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY", "CUSTOM"] },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "totalJars": { "type": "integer" },
+        "totalAmount": { "type": "number" },
+        "previousBalance": { "type": "number" },
+        "paymentsReceived": { "type": "number" },
+        "closingBalance": { "type": "number" },
+        "status": { "type": "string", "enum": ["UNPAID", "PARTIAL", "PAID"] },
+        "pdfStoragePath": { "type": "string" },
+        "pdfDownloadUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "customerId", "customerName", "billNumber", "billingCycle", "startDate", "endDate", "totalJars", "totalAmount", "previousBalance", "paymentsReceived", "closingBalance", "status", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Business operational expense entry (Owner/Admin only)",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "category": { "type": "string", "enum": ["ELECTRICITY", "SALARIES", "PETROL_DIESEL", "VEHICLE", "PLANT_MAINTENANCE", "FILTER_MEMBRANE", "RENT", "OTHER"] },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "dateKey", "category", "title", "amount", "createdAt", "updatedAt"]
+    },
+    "WhatsAppLog": {
+      "title": "WhatsAppLog",
+      "description": "Automated WhatsApp message delivery log and retry queue",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "phone": { "type": "string" },
+        "messageType": { "type": "string" },
+        "messageBody": { "type": "string" },
+        "qrAttached": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["SENT", "FAILED", "PENDING", "SCHEDULED"] },
+        "dedupeKey": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "customerId", "customerName", "phone", "messageType", "messageBody", "qrAttached", "status", "dedupeKey", "dateKey", "createdAt", "updatedAt"]
+    },
+    "CustomerRequest": {
+      "title": "CustomerRequest",
+      "description": "Customer complaints and extra jar requests",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["EXTRA_JARS", "COMPLAINT"] },
+        "requestedJars": { "type": "integer" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "customerId", "customerUid", "customerName", "requestType", "requestedJars", "message", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Customer and business notifications",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "targetAll": { "type": "boolean" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "targetAll", "type", "title", "body", "read", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Security and operational audit log",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "actorUid", "actorName", "action", "details", "createdAt", "updatedAt"]
+    },
+    "BookingRequest": {
+      "title": "BookingRequest",
+      "description": "Online or staff water jar booking request",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "bookingNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "mobile": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "address": { "type": "string" },
+        "area": { "type": "string" },
+        "landmark": { "type": "string" },
+        "requiredJars": { "type": "integer" },
+        "deliveryType": { "type": "string", "enum": ["HOME_DELIVERY", "PLANT_PICKUP"] },
+        "preferredTime": { "type": "string" },
+        "instructions": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "CONVERTED"] },
+        "createdDateKey": { "type": "string" },
+        "syncedToCloud": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "bookingNumber", "customerName", "mobile", "address", "requiredJars", "deliveryType", "status", "createdAt", "updatedAt"]
+    },
+    "InventoryEntry": {
+      "title": "InventoryEntry",
+      "description": "Jar inventory stock movement ledger entry",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "branchId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["INITIAL_STOCK", "ADJUSTMENT", "DELIVERY_MOVEMENT", "REFILL", "DAMAGED", "LOST"] },
+        "deltaFull": { "type": "integer" },
+        "deltaEmpty": { "type": "integer" },
+        "totalJarsOwnedAfter": { "type": "integer" },
+        "fullJarsAfter": { "type": "integer" },
+        "emptyJarsAfter": { "type": "integer" },
+        "damagedJarsAfter": { "type": "integer" },
+        "lostJarsAfter": { "type": "integer" },
+        "recordedByUid": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "branchId", "dateKey", "eventType", "deltaFull", "deltaEmpty", "totalJarsOwnedAfter", "fullJarsAfter", "emptyJarsAfter", "damagedJarsAfter", "lostJarsAfter", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "PermissionPolicy": {
+      "title": "PermissionPolicy",
+      "description": "Role-based and staff-level module permission matrix",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["STAFF", "ROLE"] },
+        "targetId": { "type": "string" },
+        "staffUid": { "type": "string" },
+        "role": { "type": "string" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "targetType", "targetId", "permissions", "createdAt", "updatedAt"]
+    },
+    "ApkRelease": {
+      "title": "ApkRelease",
+      "description": "Published Android APK version metadata",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "versionName": { "type": "string" },
+        "versionCode": { "type": "integer" },
+        "releaseDate": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "localFileName": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "updateNotes": { "type": "string" },
+        "published": { "type": "boolean" },
+        "isBackup": { "type": "boolean" },
+        "uploadedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "versionName", "versionCode", "published", "createdAt", "updatedAt"]
+    },
+    "ApkDownloadLog": {
+      "title": "ApkDownloadLog",
+      "description": "Audit log of APK downloads",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "releaseId": { "type": "string" },
+        "versionName": { "type": "string" },
+        "versionCode": { "type": "integer" },
+        "downloadedByUid": { "type": "string" },
+        "downloadedByName": { "type": "string" },
+        "role": { "type": "string" },
+        "source": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "versionName", "versionCode", "downloadedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile and active workspace selection"
+    },
+    "/businesses/{businessId}": {
+      "schema": "Business",
+      "description": "Business settings, inventory counters, Storage logo, and original UPI QR Code"
+    },
+    "/businesses/{businessId}/branches/{branchId}": {
+      "schema": "Branch",
+      "description": "Business branches"
+    },
+    "/businesses/{businessId}/staff/{staffId}": {
+      "schema": "StaffMember",
+      "description": "Delivery boys"
+    },
+    "/businesses/{businessId}/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Customers"
+    },
+    "/businesses/{businessId}/deliveries/{deliveryId}": {
+      "schema": "Delivery",
+      "description": "Daily deliveries"
+    },
+    "/businesses/{businessId}/payments/{paymentId}": {
+      "schema": "Payment",
+      "description": "Customer payments"
+    },
+    "/businesses/{businessId}/bills/{billId}": {
+      "schema": "Bill",
+      "description": "Generated customer bills and Storage PDF links"
+    },
+    "/businesses/{businessId}/bookings/{bookingId}": {
+      "schema": "BookingRequest",
+      "description": "Customer water jar booking requests"
+    },
+    "/businesses/{businessId}/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Business expenses"
+    },
+    "/businesses/{businessId}/inventory/{entryId}": {
+      "schema": "InventoryEntry",
+      "description": "Jar inventory stock movement ledger"
+    },
+    "/businesses/{businessId}/permissions/{permissionId}": {
+      "schema": "PermissionPolicy",
+      "description": "Role and staff permission matrix"
+    },
+    "/businesses/{businessId}/whatsapp_logs/{logId}": {
+      "schema": "WhatsAppLog",
+      "description": "WhatsApp message history and retry queue"
+    },
+    "/businesses/{businessId}/customer_requests/{requestId}": {
+      "schema": "CustomerRequest",
+      "description": "Customer extra-jar requests and complaints"
+    },
+    "/businesses/{businessId}/notifications/{notificationId}": {
+      "schema": "NotificationItem",
+      "description": "Customer notifications"
+    },
+    "/businesses/{businessId}/activity_logs/{logId}": {
+      "schema": "ActivityLog",
+      "description": "Activity audit logs"
+    },
+    "/businesses/{businessId}/apk_releases/{releaseId}": {
+      "schema": "ApkRelease",
+      "description": "Android APK releases"
+    },
+    "/businesses/{businessId}/apk_downloads/{downloadId}": {
+      "schema": "ApkDownloadLog",
+      "description": "APK download audit logs"
+    }
+  }
+}
