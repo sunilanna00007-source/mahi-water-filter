@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "237474761263",
+    "project_id": "gen-lang-client-0377576332",
+    "storage_bucket": "gen-lang-client-0377576332.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:237474761263:android:841411745b82c47e96d4da",
+        "android_client_info": {
+          "package_name": "com.aistudio.mahiwaterfilter.qwkzmp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "237474761263-11k02ruj95sk4unuu8r2k24aveksrgqu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.mahiwaterfilter.qwkzmp",
+            "certificate_hash": "2dcc478cb53885d54a1da68a97f0a08267223eda"
+          }
+        },
+        {
+          "client_id": "237474761263-j50a9j82aca2u8ukhf2o0dpot4rn9qdq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8IeTk6PjjwZzio8FjrFI8_3xWrYblU_o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "237474761263-j50a9j82aca2u8ukhf2o0dpot4rn9qdq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
